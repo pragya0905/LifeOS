@@ -102,10 +102,7 @@ Resources:
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthScopes: [openid, email]
       SupportedIdentityProviders: [COGNITO]
-      # Amazon's well-known Alexa account-linking redirect URIs (one per
-      # Alexa marketplace region) — confirm which one(s) your skill actually
-      # needs in the Alexa Developer Console during account-linking setup
-      # and trim this list accordingly.
+      # Alexa account-linking redirect URIs, one per Alexa region, using this skill's vendor path.
       CallbackURLs:
         - https://pitangui.amazon.com/api/skill/link/M1A6273HG15QQS
         - https://layla.amazon.com/api/skill/link/M1A6273HG15QQS
@@ -3084,16 +3081,15 @@ Resources:
         Variables:
           HTTP_API_URL: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
 
-  # Grants the Alexa service permission to invoke the function directly.
-  # EventSourceToken should be tightened to the actual skill ID once the
-  # skill is registered in the Alexa Developer Console (see docs/ALEXA.md) —
-  # left unset for now since the skill doesn't exist yet on first deploy.
+  # Grants only the LifeOs skill (its skill ID is the EventSourceToken) permission to
+  # invoke the function directly.
   AlexaSkillHandlerPermission:
     Type: AWS::Lambda::Permission
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref AlexaSkillHandlerFunction
       Principal: alexa-appkit.amazon.com
+      EventSourceToken: amzn1.ask.skill.6c3dc47e-bece-4c53-9455-294db0418467
 
   ########################
   # Lambda — AI Assistant chat (tool-calling, reads/writes via the existing HTTP API)

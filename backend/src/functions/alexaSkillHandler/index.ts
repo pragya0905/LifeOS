@@ -292,6 +292,19 @@ const HelpIntentHandler: RequestHandler = {
   },
 };
 
+const FallbackIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return (
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "AMAZON.FallbackIntent"
+    );
+  },
+  handle(handlerInput): Response {
+    const msg = "Sorry, I didn't get that. You can say: log 500 milliliters of water, or what's on my schedule today.";
+    return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
+  },
+};
+
 const CancelAndStopIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     const requestType = getRequestType(handlerInput.requestEnvelope);
@@ -317,7 +330,8 @@ const CustomErrorHandler: ErrorHandler = {
     return true;
   },
   handle(handlerInput, error): Response {
-    console.error("Unhandled error in alexaSkillHandler:", error);
+    const { request } = handlerInput.requestEnvelope;
+    console.error("Unhandled error in alexaSkillHandler:", error, "request:", request.type, request.type === "IntentRequest" ? request.intent.name : "");
     return handlerInput.responseBuilder
       .speak("Sorry, something went wrong. Please try again.")
       .reprompt("Please try again.")
@@ -335,6 +349,7 @@ export const handler = SkillBuilders.custom()
     GetScheduleIntentHandler,
     GetTasksIntentHandler,
     HelpIntentHandler,
+    FallbackIntentHandler,
     CancelAndStopIntentHandler,
     SessionEndedRequestHandler,
   )
