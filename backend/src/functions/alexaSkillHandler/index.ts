@@ -1,4 +1,13 @@
-import Alexa, { ErrorHandler, RequestHandler, HandlerInput, SkillBuilders, DefaultApiClient } from "ask-sdk-core";
+import {
+  ErrorHandler,
+  RequestHandler,
+  HandlerInput,
+  SkillBuilders,
+  DefaultApiClient,
+  getRequestType,
+  getIntentName,
+  getSlotValue,
+} from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
 import type { Task, HabitLog } from "../../common/types";
 import { today } from "../../common/localTime";
@@ -70,7 +79,7 @@ function normalizeTime(slotValue: string | undefined): string | undefined {
 
 const LaunchRequestHandler: RequestHandler = {
   canHandle(handlerInput) {
-    return Alexa.getRequestType(handlerInput.requestEnvelope) === "LaunchRequest";
+    return getRequestType(handlerInput.requestEnvelope) === "LaunchRequest";
   },
   handle(handlerInput): Response {
     const speakOutput =
@@ -83,8 +92,8 @@ const LaunchRequestHandler: RequestHandler = {
 const LogHabitIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "LogHabitIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "LogHabitIntent"
     );
   },
   async handle(handlerInput): Promise<Response> {
@@ -93,8 +102,8 @@ const LogHabitIntentHandler: RequestHandler = {
       return handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
     }
 
-    const habitType = Alexa.getSlotValue(handlerInput.requestEnvelope, "habitType")?.toLowerCase();
-    const amountRaw = Alexa.getSlotValue(handlerInput.requestEnvelope, "amount");
+    const habitType = getSlotValue(handlerInput.requestEnvelope, "habitType")?.toLowerCase();
+    const amountRaw = getSlotValue(handlerInput.requestEnvelope, "amount");
     const amount = amountRaw !== undefined ? Number(amountRaw) : NaN;
 
     if (!habitType || !(habitType in HABIT_UNIT_SPOKEN) || !Number.isFinite(amount) || amount < 0) {
@@ -118,8 +127,8 @@ const LogHabitIntentHandler: RequestHandler = {
 const DictateJournalIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "DictateJournalIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "DictateJournalIntent"
     );
   },
   async handle(handlerInput): Promise<Response> {
@@ -128,7 +137,7 @@ const DictateJournalIntentHandler: RequestHandler = {
       return handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
     }
 
-    const text = Alexa.getSlotValue(handlerInput.requestEnvelope, "entryText")?.trim();
+    const text = getSlotValue(handlerInput.requestEnvelope, "entryText")?.trim();
     if (!text) {
       const msg = "Sorry, I didn't catch what to write. Try saying, tell LifeOs I went for a run.";
       return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
@@ -157,8 +166,8 @@ const DictateJournalIntentHandler: RequestHandler = {
 const CreateTaskIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "CreateTaskIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "CreateTaskIntent"
     );
   },
   async handle(handlerInput): Promise<Response> {
@@ -167,14 +176,14 @@ const CreateTaskIntentHandler: RequestHandler = {
       return handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
     }
 
-    const title = Alexa.getSlotValue(handlerInput.requestEnvelope, "title")?.trim();
+    const title = getSlotValue(handlerInput.requestEnvelope, "title")?.trim();
     if (!title) {
       const msg = "Sorry, I didn't catch what the task should be. Try saying, add a task to renew my license.";
       return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
     }
 
-    const dueDateRaw = Alexa.getSlotValue(handlerInput.requestEnvelope, "dueDate");
-    const dueTimeRaw = Alexa.getSlotValue(handlerInput.requestEnvelope, "dueTime");
+    const dueDateRaw = getSlotValue(handlerInput.requestEnvelope, "dueDate");
+    const dueTimeRaw = getSlotValue(handlerInput.requestEnvelope, "dueTime");
     const tz = await deviceTimezoneOffset(handlerInput);
     const dueDate = dueDateRaw ? normalizeDate(dueDateRaw, tz) : undefined;
     const dueTime = normalizeTime(dueTimeRaw);
@@ -199,8 +208,8 @@ const CreateTaskIntentHandler: RequestHandler = {
 const GetScheduleIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "GetScheduleIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "GetScheduleIntent"
     );
   },
   async handle(handlerInput): Promise<Response> {
@@ -210,7 +219,7 @@ const GetScheduleIntentHandler: RequestHandler = {
     }
 
     const tz = await deviceTimezoneOffset(handlerInput);
-    const date = normalizeDate(Alexa.getSlotValue(handlerInput.requestEnvelope, "date"), tz);
+    const date = normalizeDate(getSlotValue(handlerInput.requestEnvelope, "date"), tz);
     const dayLabel = date === today(tz) ? "today" : `on ${date}`;
 
     try {
@@ -238,8 +247,8 @@ const GetScheduleIntentHandler: RequestHandler = {
 const GetTasksIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "GetTasksIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "GetTasksIntent"
     );
   },
   async handle(handlerInput): Promise<Response> {
@@ -271,8 +280,8 @@ const GetTasksIntentHandler: RequestHandler = {
 const HelpIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
-      Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      Alexa.getIntentName(handlerInput.requestEnvelope) === "AMAZON.HelpIntent"
+      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
+      getIntentName(handlerInput.requestEnvelope) === "AMAZON.HelpIntent"
     );
   },
   handle(handlerInput): Response {
@@ -285,8 +294,8 @@ const HelpIntentHandler: RequestHandler = {
 
 const CancelAndStopIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
-    const requestType = Alexa.getRequestType(handlerInput.requestEnvelope);
-    const intentName = requestType === "IntentRequest" ? Alexa.getIntentName(handlerInput.requestEnvelope) : "";
+    const requestType = getRequestType(handlerInput.requestEnvelope);
+    const intentName = requestType === "IntentRequest" ? getIntentName(handlerInput.requestEnvelope) : "";
     return requestType === "IntentRequest" && (intentName === "AMAZON.CancelIntent" || intentName === "AMAZON.StopIntent");
   },
   handle(handlerInput): Response {
@@ -296,7 +305,7 @@ const CancelAndStopIntentHandler: RequestHandler = {
 
 const SessionEndedRequestHandler: RequestHandler = {
   canHandle(handlerInput) {
-    return Alexa.getRequestType(handlerInput.requestEnvelope) === "SessionEndedRequest";
+    return getRequestType(handlerInput.requestEnvelope) === "SessionEndedRequest";
   },
   handle(handlerInput): Response {
     return handlerInput.responseBuilder.getResponse();

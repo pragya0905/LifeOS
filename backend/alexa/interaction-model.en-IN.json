@@ -1,0 +1,76 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "life os",
+      "types": [
+        {
+          "name": "HabitType",
+          "values": [
+            { "name": { "value": "water", "synonyms": ["drink", "drinking water"] } },
+            { "name": { "value": "exercise", "synonyms": ["workout", "work out"] } },
+            { "name": { "value": "steps", "synonyms": ["step", "walking"] } }
+          ]
+        }
+      ],
+      "intents": [
+        {
+          "name": "LogHabitIntent",
+          "slots": [
+            { "name": "habitType", "type": "HabitType" },
+            { "name": "amount", "type": "AMAZON.NUMBER" }
+          ],
+          "samples": [
+            "log {amount} {habitType}",
+            "log {amount} milliliters of {habitType}",
+            "i drank {amount} {habitType}",
+            "log my {habitType} {amount}"
+          ]
+        },
+        {
+          "name": "DictateJournalIntent",
+          "slots": [{ "name": "entryText", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "tell life os {entryText}",
+            "write in my journal {entryText}",
+            "add to my journal {entryText}"
+          ]
+        },
+        {
+          "name": "CreateTaskIntent",
+          "slots": [
+            { "name": "title", "type": "AMAZON.SearchQuery" },
+            { "name": "dueDate", "type": "AMAZON.DATE" },
+            { "name": "dueTime", "type": "AMAZON.TIME" }
+          ],
+          "samples": [
+            "add a task {title}",
+            "remind me to {title}",
+            "add a task due {dueDate}",
+            "add a task at {dueTime}"
+          ]
+        },
+        {
+          "name": "GetScheduleIntent",
+          "slots": [{ "name": "date", "type": "AMAZON.DATE" }],
+          "samples": [
+            "what's on my schedule",
+            "what's on my schedule {date}",
+            "what is on my schedule for {date}"
+          ]
+        },
+        {
+          "name": "GetTasksIntent",
+          "slots": [],
+          "samples": [
+            "what are my tasks",
+            "how many pending tasks do i have"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ]
+    }
+  }
+}

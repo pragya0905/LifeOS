@@ -107,9 +107,9 @@ Resources:
       # needs in the Alexa Developer Console during account-linking setup
       # and trim this list accordingly.
       CallbackURLs:
-        - https://pitangui.amazon.com/api/skill/link/M2
-        - https://layla.amazon.com/api/skill/link/M2
-        - https://alexa.amazon.co.jp/api/skill/link/M2
+        - https://pitangui.amazon.com/api/skill/link/M1A6273HG15QQS
+        - https://layla.amazon.com/api/skill/link/M1A6273HG15QQS
+        - https://alexa.amazon.co.jp/api/skill/link/M1A6273HG15QQS
       ExplicitAuthFlows:
         - ALLOW_REFRESH_TOKEN_AUTH
 
