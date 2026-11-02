@@ -1,6 +1,8 @@
-import Alexa, { ErrorHandler, RequestHandler, HandlerInput, SkillBuilders } from "ask-sdk-core";
+import Alexa, { ErrorHandler, RequestHandler, HandlerInput, SkillBuilders, DefaultApiClient } from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
 import type { Task, HabitLog } from "../../common/types";
+import { today } from "../../common/localTime";
+import { offsetMinutesForZone } from "./timezone";
 
 // Thin adapter only — no DynamoDB access, no duplicated business logic. Every
 // intent below just translates voice into a call against the same HTTP API
@@ -19,12 +21,23 @@ const HABIT_UNIT_SPOKEN: Record<string, string> = {
   steps: "steps",
 };
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function getAccessToken(handlerInput: HandlerInput): string | undefined {
   return handlerInput.requestEnvelope.context.System.user.accessToken;
+}
+
+// Without the device's zone "today" is UTC, which is the wrong calendar day for an India
+// (or Australia) user for several hours every night. Falls back to UTC if the zone can't be read.
+async function deviceTimezoneOffset(handlerInput: HandlerInput): Promise<number | undefined> {
+  const deviceId = handlerInput.requestEnvelope.context.System.device?.deviceId;
+  const ups = handlerInput.serviceClientFactory?.getUpsServiceClient();
+  if (!deviceId || !ups) return undefined;
+  try {
+    const zone = await ups.getSystemTimeZone(deviceId);
+    return offsetMinutesForZone(zone, new Date());
+  } catch (err) {
+    console.warn("Could not read device timezone, using UTC:", err);
+    return undefined;
+  }
 }
 
 async function callApi<T>(token: string, path: string, method: string, body?: unknown): Promise<T> {
@@ -45,8 +58,8 @@ async function callApi<T>(token: string, path: string, method: string, body?: un
 // day, but can also resolve to a week/month/season for vaguer phrases — treat
 // anything that isn't a plain calendar date as "today" rather than guessing.
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-function normalizeDate(slotValue: string | undefined): string {
-  return slotValue && ISO_DATE_RE.test(slotValue) ? slotValue : today();
+function normalizeDate(slotValue: string | undefined, tzOffset: number | undefined): string {
+  return slotValue && ISO_DATE_RE.test(slotValue) ? slotValue : today(tzOffset);
 }
 
 // AMAZON.TIME resolves to "THH:MM" (ISO 8601 partial time) — strip the "T".
@@ -90,7 +103,8 @@ const LogHabitIntentHandler: RequestHandler = {
     }
 
     try {
-      await callApi(token, `/habits/${today()}/${habitType}`, "PATCH", { value: amount });
+      const tz = await deviceTimezoneOffset(handlerInput);
+      await callApi(token, `/habits/${today(tz)}/${habitType}`, "PATCH", { value: amount });
       const speakOutput = `Logged ${amount} ${HABIT_UNIT_SPOKEN[habitType]} of ${habitType}.`;
       return handlerInput.responseBuilder.speak(speakOutput).getResponse();
     } catch (err) {
@@ -121,9 +135,10 @@ const DictateJournalIntentHandler: RequestHandler = {
     }
 
     try {
+      const tz = await deviceTimezoneOffset(handlerInput);
       // Same POST /journal call the app's own voice input makes — same
       // conditional-put-per-day and Claude extraction pipeline downstream.
-      await callApi(token, "/journal", "POST", { date: today(), text, voiceInput: true });
+      await callApi(token, "/journal", "POST", { date: today(tz), text, voiceInput: true });
       return handlerInput.responseBuilder
         .speak("Got it, I've added that to your journal.")
         .getResponse();
@@ -160,7 +175,8 @@ const CreateTaskIntentHandler: RequestHandler = {
 
     const dueDateRaw = Alexa.getSlotValue(handlerInput.requestEnvelope, "dueDate");
     const dueTimeRaw = Alexa.getSlotValue(handlerInput.requestEnvelope, "dueTime");
-    const dueDate = dueDateRaw ? normalizeDate(dueDateRaw) : undefined;
+    const tz = await deviceTimezoneOffset(handlerInput);
+    const dueDate = dueDateRaw ? normalizeDate(dueDateRaw, tz) : undefined;
     const dueTime = normalizeTime(dueTimeRaw);
 
     try {
@@ -170,7 +186,7 @@ const CreateTaskIntentHandler: RequestHandler = {
         dueTime,
         suggestPriority: true,
       });
-      const when = dueDate ? ` due ${dueDate === today() ? "today" : dueDate}` : "";
+      const when = dueDate ? ` due ${dueDate === today(tz) ? "today" : dueDate}` : "";
       return handlerInput.responseBuilder.speak(`Added the task: ${title}${when}.`).getResponse();
     } catch (err) {
       console.error("CreateTaskIntent failed:", err);
@@ -193,8 +209,9 @@ const GetScheduleIntentHandler: RequestHandler = {
       return handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
     }
 
-    const date = normalizeDate(Alexa.getSlotValue(handlerInput.requestEnvelope, "date"));
-    const dayLabel = date === today() ? "today" : `on ${date}`;
+    const tz = await deviceTimezoneOffset(handlerInput);
+    const date = normalizeDate(Alexa.getSlotValue(handlerInput.requestEnvelope, "date"), tz);
+    const dayLabel = date === today(tz) ? "today" : `on ${date}`;
 
     try {
       const schedule = await callApi<{ tasks: Task[]; habits: HabitLog[] }>(
@@ -232,12 +249,13 @@ const GetTasksIntentHandler: RequestHandler = {
     }
 
     try {
+      const tz = await deviceTimezoneOffset(handlerInput);
       const { tasks } = await callApi<{ tasks: Task[] }>(token, "/tasks", "GET");
       const pending = tasks.filter((t) => t.status !== "done");
       if (pending.length === 0) {
         return handlerInput.responseBuilder.speak("You have no pending tasks. Nice work.").getResponse();
       }
-      const overdue = pending.filter((t) => t.dueDate && t.dueDate < today()).length;
+      const overdue = pending.filter((t) => t.dueDate && t.dueDate < today(tz)).length;
       const overdueClause = overdue > 0 ? `, ${overdue} of them overdue` : "";
       return handlerInput.responseBuilder
         .speak(`You have ${pending.length} pending task${pending.length === 1 ? "" : "s"}${overdueClause}.`)
@@ -299,6 +317,7 @@ const CustomErrorHandler: ErrorHandler = {
 };
 
 export const handler = SkillBuilders.custom()
+  .withApiClient(new DefaultApiClient())
   .addRequestHandlers(
     LaunchRequestHandler,
     LogHabitIntentHandler,
