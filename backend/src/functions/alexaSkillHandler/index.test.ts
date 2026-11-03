@@ -31,3 +31,12 @@ describe("alexaSkillHandler", () => {
     expect(response.response.outputSpeech.ssml).toContain("Welcome to LifeOs");
   });
 });
+
+describe("habitValue", () => {
+  it("converts a spoken liter of water to milliliters", async () => {
+    const { habitValue } = await import("./index");
+    expect(habitValue("water", 1, "liter")).toBe(1000);
+    expect(habitValue("water", 500, "milliliter")).toBe(500);
+    expect(habitValue("steps", 2000, undefined)).toBe(2000);
+  });
+});

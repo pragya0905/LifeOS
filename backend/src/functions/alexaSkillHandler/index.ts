@@ -1,6 +1,7 @@
 import {
   ErrorHandler,
   RequestHandler,
+  RequestInterceptor,
   HandlerInput,
   SkillBuilders,
   DefaultApiClient,
@@ -77,6 +78,18 @@ function normalizeTime(slotValue: string | undefined): string | undefined {
   return slotValue.startsWith("T") ? slotValue.slice(1) : slotValue;
 }
 
+// The app stores water in milliliters, so a spoken liter is converted before it is sent.
+export function habitValue(habitType: string, amount: number, unit: string | undefined): number {
+  return habitType === "water" && unit === "liter" ? amount * 1000 : amount;
+}
+
+const RequestLogInterceptor: RequestInterceptor = {
+  process(handlerInput) {
+    const { request } = handlerInput.requestEnvelope;
+    console.info("alexa request", request.type, request.type === "IntentRequest" ? request.intent.name : "");
+  },
+};
+
 const LaunchRequestHandler: RequestHandler = {
   canHandle(handlerInput) {
     return getRequestType(handlerInput.requestEnvelope) === "LaunchRequest";
@@ -105,6 +118,7 @@ const LogHabitIntentHandler: RequestHandler = {
     const habitType = getSlotValue(handlerInput.requestEnvelope, "habitType")?.toLowerCase();
     const amountRaw = getSlotValue(handlerInput.requestEnvelope, "amount");
     const amount = amountRaw !== undefined ? Number(amountRaw) : NaN;
+    const unit = getSlotValue(handlerInput.requestEnvelope, "unit")?.toLowerCase();
 
     if (!habitType || !(habitType in HABIT_UNIT_SPOKEN) || !Number.isFinite(amount) || amount < 0) {
       const msg = "Sorry, I didn't catch a valid habit and amount. Try saying, log 500 milliliters of water.";
@@ -113,8 +127,10 @@ const LogHabitIntentHandler: RequestHandler = {
 
     try {
       const tz = await deviceTimezoneOffset(handlerInput);
-      await callApi(token, `/habits/${today(tz)}/${habitType}`, "PATCH", { value: amount });
-      const speakOutput = `Logged ${amount} ${HABIT_UNIT_SPOKEN[habitType]} of ${habitType}.`;
+      const value = habitValue(habitType, amount, unit);
+      await callApi(token, `/habits/${today(tz)}/${habitType}`, "PATCH", { value });
+      const spokenUnit = unit === "liter" ? "liter" : HABIT_UNIT_SPOKEN[habitType];
+      const speakOutput = `Logged ${amount} ${spokenUnit} of ${habitType}.`;
       return handlerInput.responseBuilder.speak(speakOutput).getResponse();
     } catch (err) {
       console.error("LogHabitIntent failed:", err);
@@ -341,6 +357,7 @@ const CustomErrorHandler: ErrorHandler = {
 
 export const handler = SkillBuilders.custom()
   .withApiClient(new DefaultApiClient())
+  .addRequestInterceptors(RequestLogInterceptor)
   .addRequestHandlers(
     LaunchRequestHandler,
     LogHabitIntentHandler,
