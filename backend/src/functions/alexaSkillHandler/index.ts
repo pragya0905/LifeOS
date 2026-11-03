@@ -10,9 +10,20 @@ import {
   getSlotValue,
 } from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
-import type { Task, HabitLog } from "../../common/types";
+import type { Task } from "../../common/types";
 import { today } from "../../common/localTime";
 import { offsetMinutesForZone } from "./timezone";
+import {
+  escapeTitle,
+  listTitles,
+  overdueTasks,
+  pendingTasks,
+  resolveDaySlot,
+  scheduleFor,
+  spokenDay,
+  spokenTime,
+  undatedTasks,
+} from "./speech";
 
 // Thin adapter only — no DynamoDB access, no duplicated business logic. Every
 // intent below just translates voice into a call against the same HTTP API
@@ -55,6 +66,7 @@ async function callApi<T>(token: string, path: string, method: string, body?: un
     method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -62,14 +74,6 @@ async function callApi<T>(token: string, path: string, method: string, body?: un
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
-}
-
-// Alexa's AMAZON.DATE slot resolves to an ISO date (YYYY-MM-DD) for a specific
-// day, but can also resolve to a week/month/season for vaguer phrases — treat
-// anything that isn't a plain calendar date as "today" rather than guessing.
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-function normalizeDate(slotValue: string | undefined, tzOffset: number | undefined): string {
-  return slotValue && ISO_DATE_RE.test(slotValue) ? slotValue : today(tzOffset);
 }
 
 // AMAZON.TIME resolves to "THH:MM" (ISO 8601 partial time) — strip the "T".
@@ -198,11 +202,21 @@ const CreateTaskIntentHandler: RequestHandler = {
       return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
     }
 
-    const dueDateRaw = getSlotValue(handlerInput.requestEnvelope, "dueDate");
-    const dueTimeRaw = getSlotValue(handlerInput.requestEnvelope, "dueTime");
     const tz = await deviceTimezoneOffset(handlerInput);
-    const dueDate = dueDateRaw ? normalizeDate(dueDateRaw, tz) : undefined;
-    const dueTime = normalizeTime(dueTimeRaw);
+    const todayStr = today(tz);
+    const dueTime = normalizeTime(getSlotValue(handlerInput.requestEnvelope, "dueTime"));
+    const rawDate = getSlotValue(handlerInput.requestEnvelope, "dueDate");
+    let dueDate: string | undefined;
+    if (rawDate) {
+      const day = resolveDaySlot(rawDate, todayStr);
+      if (day.kind === "unsupported") {
+        const msg = "Please say a specific day for the task, like tomorrow or 5 November.";
+        return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
+      }
+      dueDate = day.date;
+    } else if (dueTime) {
+      dueDate = todayStr;
+    }
 
     try {
       await callApi(token, "/tasks", "POST", {
@@ -211,8 +225,8 @@ const CreateTaskIntentHandler: RequestHandler = {
         dueTime,
         suggestPriority: true,
       });
-      const when = dueDate ? ` due ${dueDate === today(tz) ? "today" : dueDate}` : "";
-      return handlerInput.responseBuilder.speak(`Added the task: ${title}${when}.`).getResponse();
+      const when = dueDate ? ` due ${spokenDay(dueDate, todayStr)}${dueTime ? ` at ${spokenTime(dueTime)}` : ""}` : "";
+      return handlerInput.responseBuilder.speak(`Added ${escapeTitle(title)}${when}.`).getResponse();
     } catch (err) {
       console.error("CreateTaskIntent failed:", err);
       const msg = "Sorry, I couldn't add that task right now. Please try again later.";
@@ -235,23 +249,28 @@ const GetScheduleIntentHandler: RequestHandler = {
     }
 
     const tz = await deviceTimezoneOffset(handlerInput);
-    const date = normalizeDate(getSlotValue(handlerInput.requestEnvelope, "date"), tz);
-    const dayLabel = date === today(tz) ? "today" : `on ${date}`;
+    const todayStr = today(tz);
+    const day = resolveDaySlot(getSlotValue(handlerInput.requestEnvelope, "date"), todayStr);
+    if (day.kind === "unsupported") {
+      const msg = "Please say a specific day, like tomorrow or 5 November.";
+      return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
+    }
+    const label = spokenDay(day.date, todayStr);
 
     try {
-      const schedule = await callApi<{ tasks: Task[]; habits: HabitLog[] }>(
-        token,
-        `/schedule/${date}`,
-        "GET",
-      );
-      if (schedule.tasks.length === 0) {
-        return handlerInput.responseBuilder.speak(`Nothing due ${dayLabel}.`).getResponse();
+      const { tasks } = await callApi<{ tasks: Task[] }>(token, "/tasks", "GET");
+      const { due, overdue } = scheduleFor(tasks, day.date, todayStr);
+      if (due.length === 0 && overdue.length === 0) {
+        return handlerInput.responseBuilder.speak(`Nothing due ${label}.`).getResponse();
       }
-      const names = schedule.tasks.slice(0, 5).map((t) => t.title).join(", ");
-      const more = schedule.tasks.length > 5 ? `, and ${schedule.tasks.length - 5} more` : "";
-      return handlerInput.responseBuilder
-        .speak(`You have ${schedule.tasks.length} task${schedule.tasks.length === 1 ? "" : "s"} ${dayLabel}: ${names}${more}.`)
-        .getResponse();
+      const parts: string[] = [];
+      if (due.length > 0) {
+        parts.push(`${due.length} task${due.length === 1 ? "" : "s"} ${label}: ${listTitles(due)}.`);
+      }
+      if (overdue.length > 0) {
+        parts.push(`${overdue.length} overdue: ${listTitles(overdue)}.`);
+      }
+      return handlerInput.responseBuilder.speak(parts.join(" ")).getResponse();
     } catch (err) {
       console.error("GetScheduleIntent failed:", err);
       const msg = "Sorry, I couldn't get your schedule right now. Please try again later.";
@@ -275,16 +294,20 @@ const GetTasksIntentHandler: RequestHandler = {
 
     try {
       const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
       const { tasks } = await callApi<{ tasks: Task[] }>(token, "/tasks", "GET");
-      const pending = tasks.filter((t) => t.status !== "done");
+      const pending = pendingTasks(tasks);
       if (pending.length === 0) {
         return handlerInput.responseBuilder.speak("You have no pending tasks. Nice work.").getResponse();
       }
-      const overdue = pending.filter((t) => t.dueDate && t.dueDate < today(tz)).length;
-      const overdueClause = overdue > 0 ? `, ${overdue} of them overdue` : "";
-      return handlerInput.responseBuilder
-        .speak(`You have ${pending.length} pending task${pending.length === 1 ? "" : "s"}${overdueClause}.`)
-        .getResponse();
+      const dueToday = pending.filter((t) => t.dueDate === todayStr).length;
+      const overdue = overdueTasks(tasks, todayStr).length;
+      const undated = undatedTasks(tasks).length;
+      const parts = [`You have ${pending.length} pending task${pending.length === 1 ? "" : "s"}.`];
+      if (dueToday > 0) parts.push(`${dueToday} due today.`);
+      if (overdue > 0) parts.push(`${overdue} overdue.`);
+      if (undated > 0) parts.push(`${undated} with no date.`);
+      return handlerInput.responseBuilder.speak(parts.join(" ")).getResponse();
     } catch (err) {
       console.error("GetTasksIntent failed:", err);
       const msg = "Sorry, I couldn't get your tasks right now. Please try again later.";
