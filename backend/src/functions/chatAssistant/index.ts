@@ -5,7 +5,8 @@ import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
 import { ddb } from "../../common/dynamo";
-import { verifyIdToken } from "../../common/jwtVerify";
+import { verifyChatToken } from "../../common/jwtVerify";
+import { isVoiceAllowedTool } from "./voiceTools";
 import { EXPENSE_CATEGORIES } from "../../common/expenseCategories";
 import { computeProgressSummary, progressFractionForWish, type WishWithProgress } from "../../common/progressSummary";
 import { isMedicationActiveOnDate } from "../../common/medications";
@@ -1001,6 +1002,9 @@ const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+// Voice turns (Alexa) run unattended, so destructive or hard-to-undo tools are withheld.
+const VOICE_TOOLS: Anthropic.Tool[] = TOOLS.filter((tool) => isVoiceAllowedTool(tool.name));
+
 async function executeTool(
   apiUrl: string,
   userId: string,
@@ -1553,7 +1557,7 @@ export const handler = awslambda.streamifyResponse(async (event: APIGatewayProxy
   // real 401 here rather than as a chunk inside an already-200'd stream.
   let userId: string;
   try {
-    userId = await verifyIdToken(authHeader);
+    userId = await verifyChatToken(authHeader);
   } catch {
     const unauthedStream = awslambda.HttpResponseStream.from(rawStream, {
       statusCode: 401,
@@ -1711,7 +1715,7 @@ export const handler = awslambda.streamifyResponse(async (event: APIGatewayProxy
         model: assistantModel,
         max_tokens: 8192,
         system: systemPrompt,
-        tools: TOOLS,
+        tools: isVoiceMode ? VOICE_TOOLS : TOOLS,
         messages,
       });
       stream.on("text", (delta) => {

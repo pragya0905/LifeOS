@@ -588,6 +588,80 @@ const RoutinesLeftIntentHandler: RequestHandler = {
   },
 };
 
+const ASSISTANT_URL = process.env.ASSISTANT_URL as string;
+export const ASSISTANT_DEADLINE_MS = 6500;
+
+// Reads the assistant's NDJSON stream and returns the text it produced. If the deadline passes,
+// returns whatever arrived so far; the assistant keeps running server-side, so a write it started
+// may still complete, and the reply says so.
+export async function askAssistant(token: string, text: string, tz: number | undefined): Promise<{ reply: string; timedOut: boolean }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ASSISTANT_DEADLINE_MS);
+  let reply = "";
+  let timedOut = false;
+  try {
+    const res = await fetch(ASSISTANT_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, mode: "voice", timezoneOffsetMinutes: tz }),
+      signal: controller.signal,
+    });
+    if (!res.ok || !res.body) throw new Error(`assistant responded ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffered = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffered += decoder.decode(value, { stream: true });
+      let newline = buffered.indexOf("\n");
+      while (newline !== -1) {
+        const line = buffered.slice(0, newline).trim();
+        buffered = buffered.slice(newline + 1);
+        newline = buffered.indexOf("\n");
+        if (!line) continue;
+        const event = JSON.parse(line) as { type: string; delta?: string; message?: string };
+        if (event.type === "text" && event.delta) reply += event.delta;
+        if (event.type === "error") throw new Error(event.message ?? "assistant error");
+      }
+    }
+  } catch (err) {
+    if (controller.signal.aborted) {
+      timedOut = true;
+    } else {
+      throw err;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return { reply: reply.trim(), timedOut };
+}
+
+const AskLifeOsIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "AskLifeOsIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const query = getSlotValue(handlerInput.requestEnvelope, "query")?.trim();
+    if (!query) return speakOrReprompt(handlerInput, "What would you like to ask LifeOs?");
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const { reply, timedOut } = await askAssistant(token, query, tz);
+      const spoken = reply || "I didn't get an answer. Try again in a moment.";
+      const tail = timedOut ? " That took too long, so I may not have finished. Check the app to be sure." : "";
+      const followUp = " Anything else?";
+      const speech = `${escapeTitle(spoken)}${tail}${followUp}`;
+      return handlerInput.responseBuilder.speak(speech).reprompt("Anything else?").getResponse();
+    } catch (err) {
+      console.error("AskLifeOsIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't reach LifeOs right now. Please try again.").getResponse();
+    }
+  },
+};
+
 const HelpIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
@@ -668,6 +742,7 @@ export const handler = SkillBuilders.custom()
     MealsTodayIntentHandler,
     MedicationsLeftIntentHandler,
     RoutinesLeftIntentHandler,
+    AskLifeOsIntentHandler,
     FallbackIntentHandler,
     CancelAndStopIntentHandler,
     SessionEndedRequestHandler,

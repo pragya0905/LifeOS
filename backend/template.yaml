@@ -3080,6 +3080,7 @@ Resources:
       Environment:
         Variables:
           HTTP_API_URL: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+          ASSISTANT_URL: !GetAtt ChatAssistantFunctionUrl.FunctionUrl
 
   # Grants only the LifeOs skill (its skill ID is the EventSourceToken) permission to
   # invoke the function directly.
