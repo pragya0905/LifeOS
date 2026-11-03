@@ -22,6 +22,12 @@ your own Amazon developer account.
 
 ## 2. Interaction model
 
+The invocation name is `clara` (say "Alexa, open clara"). Alexa rejects single-word and
+launch-word names when they are not a person's own name, so if the build refuses `clara`, switch to
+`clara helper` in both locales and update the sample utterances to match.
+The full JSON for each locale is in `backend/alexa/interaction-model.en-IN.json` and
+`backend/alexa/interaction-model.en-US.json`.
+
 Under **Build → Interaction Model → JSON Editor**, define the 5 custom
 intents from `backend/src/functions/alexaSkillHandler/index.ts`, each with
 a handful of sample utterances and the slots below. Exact utterance
@@ -40,7 +46,7 @@ slot names and types must match what the handler reads via
 Example sample utterances:
 
 - `LogHabitIntent`: "log {amount} milliliters of {habitType}", "I drank {amount} of water" (map to habitType=water separately if not spoken)
-- `DictateJournalIntent`: "tell LifeOs {entryText}", "write in my journal {entryText}"
+- `DictateJournalIntent`: "tell clara {entryText}", "write in my journal {entryText}"
 - `CreateTaskIntent`: "add a task {title}", "add a task {title} due {dueDate}", "remind me to {title} at {dueTime}"
 - `GetScheduleIntent`: "what's on my schedule", "what's on my schedule {date}"
 - `GetTasksIntent`: "what are my tasks", "how many pending tasks do I have"

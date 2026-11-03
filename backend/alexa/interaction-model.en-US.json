@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "life os",
+      "invocationName": "clara",
       "types": [
         {
           "name": "HabitType",
@@ -30,7 +30,7 @@
           "name": "DictateJournalIntent",
           "slots": [{ "name": "entryText", "type": "AMAZON.SearchQuery" }],
           "samples": [
-            "tell life os {entryText}",
+            "tell clara {entryText}",
             "write in my journal {entryText}",
             "add to my journal {entryText}"
           ]
