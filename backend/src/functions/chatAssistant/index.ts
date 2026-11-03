@@ -1434,7 +1434,9 @@ const VOICE_SYSTEM_PROMPT_ADDITION =
   "dates the way a person would say them aloud (e.g. \"six thirty PM\", \"March third\", " +
   "\"twenty dollars\"), never digits, symbols, or ISO-style strings. Before any delete, " +
   "clear, or bulk change, ask the user to confirm out loud first instead of doing it " +
-  "immediately.";
+  "immediately. Voice mode cannot delete or edit existing items: if the user asks for one, " +
+  "say you can't remove or change things by voice and that they can do it in the app. Never say " +
+  "you are deleting or changing something unless a tool actually did it.";
 
 const TONE_INSTRUCTIONS: Record<AssistantTone, string> = {
   warm: "Default tone: warm, supportive, and gentle.",

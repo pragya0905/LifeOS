@@ -421,8 +421,7 @@
           "samples": [
             "sync my reminders",
             "set my reminders for today",
-            "set reminders for my day",
-            "remind me about my day"
+            "sync reminders"
           ]
         }
       ]
