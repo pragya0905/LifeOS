@@ -129,7 +129,11 @@
           ],
           "samples": [
             "add a task {title}",
+            "add a task to {title}",
+            "add a task to {title} today",
+            "add a task {title} today",
             "remind me to {title}",
+            "add {title} to my tasks",
             "add a task due {dueDate}",
             "add a task at {dueTime}"
           ]

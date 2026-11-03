@@ -10,9 +10,10 @@ import {
   getSlotValue,
 } from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
-import type { Task } from "../../common/types";
+import type { HabitLog, Medication, MedicationLog, Task } from "../../common/types";
 import { today } from "../../common/localTime";
 import { offsetMinutesForZone } from "./timezone";
+import { welcomeSummary, type WelcomeData } from "./welcome";
 import {
   escapeTitle,
   listTitles,
@@ -94,14 +95,51 @@ const RequestLogInterceptor: RequestInterceptor = {
   },
 };
 
+const STATIC_WELCOME =
+  "Welcome to LifeOs. Ask me to log 500 milliliters of water, what's on my schedule today, add a task, or dictate a journal entry. What would you like to do?";
+
+const WELCOME_DEADLINE_MS = 5000;
+
+// Each call is best-effort: a failed or slow part is dropped rather than failing the welcome.
+async function loadWelcomeData(token: string, todayStr: string): Promise<WelcomeData> {
+  const [tasks, habits, medications, medicationLogs] = await Promise.all([
+    callApi<{ tasks: Task[] }>(token, "/tasks", "GET").then((r) => r.tasks).catch(() => []),
+    callApi<{ habits: HabitLog[] }>(token, `/habits/${todayStr}`, "GET").then((r) => r.habits).catch(() => []),
+    callApi<{ medications: Medication[] }>(token, "/medications", "GET").then((r) => r.medications).catch(() => []),
+    callApi<{ logs: MedicationLog[] }>(token, `/medication-logs/${todayStr}`, "GET").then((r) => r.logs).catch(() => []),
+  ]);
+  return { tasks, habits, medications, medicationLogs };
+}
+
+async function personalWelcome(token: string, todayStr: string): Promise<string | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), WELCOME_DEADLINE_MS);
+  });
+  const summary = loadWelcomeData(token, todayStr).then((data) => welcomeSummary(data, todayStr));
+  try {
+    return await Promise.race([summary, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const LaunchRequestHandler: RequestHandler = {
   canHandle(handlerInput) {
     return getRequestType(handlerInput.requestEnvelope) === "LaunchRequest";
   },
-  handle(handlerInput): Response {
-    const speakOutput =
-      "Welcome to LifeOs. You can say things like: log 500 milliliters of water, " +
-      "what's on my schedule today, add a task, or dictate a journal entry.";
+  async handle(handlerInput): Promise<Response> {
+    const token = getAccessToken(handlerInput);
+    let speakOutput = STATIC_WELCOME;
+    if (token) {
+      try {
+        const tz = await deviceTimezoneOffset(handlerInput);
+        const summary = await personalWelcome(token, today(tz));
+        if (summary) speakOutput = `Welcome to LifeOs. ${summary} What would you like to do?`;
+      } catch (err) {
+        console.warn("Personal welcome unavailable, using the plain welcome:", err);
+      }
+    }
     return handlerInput.responseBuilder.speak(speakOutput).reprompt(speakOutput).getResponse();
   },
 };
@@ -325,8 +363,7 @@ const HelpIntentHandler: RequestHandler = {
   },
   handle(handlerInput): Response {
     const speakOutput =
-      "You can say: log 500 milliliters of water, what's on my schedule today, " +
-      "add a task to call the dentist tomorrow, or tell LifeOs I went for a run.";
+      "Ask me, for example: ask Clara to log 500 milliliters of water, ask Clara what's on my schedule today, ask Clara to add a task, or tell Clara I went for a run.";
     return handlerInput.responseBuilder.speak(speakOutput).reprompt(speakOutput).getResponse();
   },
 };
@@ -339,7 +376,7 @@ const FallbackIntentHandler: RequestHandler = {
     );
   },
   handle(handlerInput): Response {
-    const msg = "Sorry, I didn't get that. You can say: log 500 milliliters of water, or what's on my schedule today.";
+    const msg = "Sorry, I didn't get that. Try: ask Clara to log 500 milliliters of water, ask Clara what's on my schedule, or ask Clara to add a task.";
     return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
   },
 };
