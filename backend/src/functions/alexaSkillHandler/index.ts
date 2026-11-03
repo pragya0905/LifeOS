@@ -10,10 +10,20 @@ import {
   getSlotValue,
 } from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
-import type { HabitLog, Medication, MedicationLog, Task } from "../../common/types";
+import type { HabitLog, Medication, MedicationLog, RoutineStepLog, RoutineTemplate, Task } from "../../common/types";
+import { isMedicationActiveOnDate } from "../../common/medications";
 import { today } from "../../common/localTime";
 import { offsetMinutesForZone } from "./timezone";
 import { welcomeSummary, type WelcomeData } from "./welcome";
+import {
+  isRoutineScheduledOn,
+  matchByName,
+  medicationsLeft,
+  parseMoodRating,
+  routinesLeft,
+  sleepData,
+} from "./directIntents";
+import { EXPENSE_CATEGORIES } from "../../common/expenseCategories";
 import {
   escapeTitle,
   listTitles,
@@ -354,6 +364,230 @@ const GetTasksIntentHandler: RequestHandler = {
   },
 };
 
+function needsLink(handlerInput: HandlerInput): Response | undefined {
+  return getAccessToken(handlerInput)
+    ? undefined
+    : handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
+}
+
+function isIntent(handlerInput: HandlerInput, name: string): boolean {
+  return getRequestType(handlerInput.requestEnvelope) === "IntentRequest" && getIntentName(handlerInput.requestEnvelope) === name;
+}
+
+function speakOrReprompt(handlerInput: HandlerInput, msg: string): Response {
+  return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
+}
+
+const MedicationTakenIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "MedicationTakenIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const spoken = getSlotValue(handlerInput.requestEnvelope, "medicationName");
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
+      const { medications } = await callApi<{ medications: Medication[] }>(token, "/medications", "GET");
+      const match = matchByName(medications, spoken, (m) => m.name);
+      if (match.kind === "none") return speakOrReprompt(handlerInput, `I couldn't find a medication called ${escapeTitle(spoken ?? "that")}.`);
+      if (match.kind === "many") return speakOrReprompt(handlerInput, `More than one medication matches. Which one: ${listTitles(match.items.map((m) => ({ title: m.name })))}?`);
+      if (!isMedicationActiveOnDate(match.item, todayStr)) {
+        return handlerInput.responseBuilder.speak(`${escapeTitle(match.item.name)} isn't scheduled for today.`).getResponse();
+      }
+      await callApi(token, `/medication-logs/${todayStr}/${match.item.medicationId}`, "PATCH", { status: "taken" });
+      return handlerInput.responseBuilder.speak(`Marked ${escapeTitle(match.item.name)} as taken.`).getResponse();
+    } catch (err) {
+      console.error("MedicationTakenIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't log that medication right now.").getResponse();
+    }
+  },
+};
+
+const RoutineDoneIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "RoutineDoneIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const spoken = getSlotValue(handlerInput.requestEnvelope, "routineName");
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
+      const { routines } = await callApi<{ routines: RoutineTemplate[] }>(token, "/routines", "GET");
+      const match = matchByName(routines, spoken, (r) => r.name);
+      if (match.kind === "none") return speakOrReprompt(handlerInput, `I couldn't find a routine called ${escapeTitle(spoken ?? "that")}.`);
+      if (match.kind === "many") return speakOrReprompt(handlerInput, "More than one routine matches. Please say its full name.");
+      const routine = match.item;
+      if (!isRoutineScheduledOn(routine, todayStr)) {
+        return handlerInput.responseBuilder.speak(`${escapeTitle(routine.name)} isn't scheduled for today.`).getResponse();
+      }
+      await Promise.all(
+        routine.steps.map((_, stepIndex) =>
+          callApi(token, `/routine-logs/${todayStr}/${routine.routineId}/${stepIndex}`, "PATCH", { status: "done" }),
+        ),
+      );
+      return handlerInput.responseBuilder.speak(`Marked ${escapeTitle(routine.name)} as done for today.`).getResponse();
+    } catch (err) {
+      console.error("RoutineDoneIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't update that routine right now.").getResponse();
+    }
+  },
+};
+
+const LogExpenseIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "LogExpenseIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const amount = Number(getSlotValue(handlerInput.requestEnvelope, "amount"));
+    const category = getSlotValue(handlerInput.requestEnvelope, "category")?.toLowerCase();
+    if (!Number.isFinite(amount) || amount <= 0 || !category || !EXPENSE_CATEGORIES.includes(category as never)) {
+      return speakOrReprompt(handlerInput, "Sorry, I didn't catch the amount or the category. Try: ask Clara to add 250 for groceries.");
+    }
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      await callApi(token, "/expenses", "POST", { category, amount, date: today(tz) });
+      return handlerInput.responseBuilder.speak(`Added an expense of ${amount} for ${category}.`).getResponse();
+    } catch (err) {
+      console.error("LogExpenseIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't save that expense right now.").getResponse();
+    }
+  },
+};
+
+const LogSleepIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "LogSleepIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const data = sleepData({
+      bedTime: normalizeTime(getSlotValue(handlerInput.requestEnvelope, "bedTime")),
+      wakeTime: normalizeTime(getSlotValue(handlerInput.requestEnvelope, "wakeTime")),
+    });
+    if (!data) return speakOrReprompt(handlerInput, "Sorry, I didn't catch a time. Try: ask Clara I woke up at 7.");
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      await callApi(token, "/logs", "POST", { logType: "sleep", date: today(tz), data });
+      return handlerInput.responseBuilder.speak("Logged your sleep.").getResponse();
+    } catch (err) {
+      console.error("LogSleepIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't save your sleep right now.").getResponse();
+    }
+  },
+};
+
+const LogMoodIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "LogMoodIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const rating = parseMoodRating(getSlotValue(handlerInput.requestEnvelope, "rating"));
+    if (rating === undefined) return speakOrReprompt(handlerInput, "Please give your mood as a number from 1 to 5.");
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      await callApi(token, "/logs", "POST", { logType: "mood", date: today(tz), data: { rating } });
+      return handlerInput.responseBuilder.speak(`Logged your mood as ${rating} out of 5.`).getResponse();
+    } catch (err) {
+      console.error("LogMoodIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't save your mood right now.").getResponse();
+    }
+  },
+};
+
+const MealsTodayIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "MealsTodayIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
+      const { slots } = await callApi<{ slots: { mealType: string; text: string }[] }>(
+        token,
+        `/meal-plan?from=${todayStr}&to=${todayStr}`,
+        "GET",
+      );
+      if (slots.length === 0) return handlerInput.responseBuilder.speak("No meals are planned for today.").getResponse();
+      const spoken = slots.map((slot) => `${slot.mealType}: ${escapeTitle(slot.text)}`).join(". ");
+      return handlerInput.responseBuilder.speak(`Today's meals. ${spoken}.`).getResponse();
+    } catch (err) {
+      console.error("MealsTodayIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't get today's meals right now.").getResponse();
+    }
+  },
+};
+
+const MedicationsLeftIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "MedicationsLeftIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
+      const [{ medications }, { logs }] = await Promise.all([
+        callApi<{ medications: Medication[] }>(token, "/medications", "GET"),
+        callApi<{ logs: MedicationLog[] }>(token, `/medication-logs/${todayStr}`, "GET"),
+      ]);
+      const left = medicationsLeft(medications, logs, todayStr);
+      if (left.length === 0) return handlerInput.responseBuilder.speak("All your medications are done for today.").getResponse();
+      return handlerInput.responseBuilder
+        .speak(`${left.length} left today: ${listTitles(left.map((m) => ({ title: m.name })))}.`)
+        .getResponse();
+    } catch (err) {
+      console.error("MedicationsLeftIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't check your medications right now.").getResponse();
+    }
+  },
+};
+
+const RoutinesLeftIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "RoutinesLeftIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    try {
+      const tz = await deviceTimezoneOffset(handlerInput);
+      const todayStr = today(tz);
+      const [{ routines }, { logs }] = await Promise.all([
+        callApi<{ routines: RoutineTemplate[] }>(token, "/routines", "GET"),
+        callApi<{ logs: RoutineStepLog[] }>(token, `/routine-logs/${todayStr}`, "GET"),
+      ]);
+      const left = routinesLeft(routines, logs, todayStr);
+      if (left.length === 0) return handlerInput.responseBuilder.speak("All your routines are done for today.").getResponse();
+      return handlerInput.responseBuilder
+        .speak(`${left.length} routine${left.length === 1 ? "" : "s"} left today: ${listTitles(left.map((r) => ({ title: r.name })))}.`)
+        .getResponse();
+    } catch (err) {
+      console.error("RoutinesLeftIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't check your routines right now.").getResponse();
+    }
+  },
+};
+
 const HelpIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
@@ -426,6 +660,14 @@ export const handler = SkillBuilders.custom()
     GetScheduleIntentHandler,
     GetTasksIntentHandler,
     HelpIntentHandler,
+    MedicationTakenIntentHandler,
+    RoutineDoneIntentHandler,
+    LogExpenseIntentHandler,
+    LogSleepIntentHandler,
+    LogMoodIntentHandler,
+    MealsTodayIntentHandler,
+    MedicationsLeftIntentHandler,
+    RoutinesLeftIntentHandler,
     FallbackIntentHandler,
     CancelAndStopIntentHandler,
     SessionEndedRequestHandler,

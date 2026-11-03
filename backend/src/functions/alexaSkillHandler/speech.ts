@@ -55,9 +55,9 @@ export function escapeTitle(title: string): string {
   return title.replace(/[&<>"']/g, (ch) => SSML_ESCAPES[ch]);
 }
 
-export function listTitles(tasks: Task[], limit = 5): string {
-  const names = tasks.slice(0, limit).map((t) => escapeTitle(t.title)).join(", ");
-  const more = tasks.length > limit ? `, and ${tasks.length - limit} more` : "";
+export function listTitles(items: { title: string }[], limit = 5): string {
+  const names = items.slice(0, limit).map((t) => escapeTitle(t.title)).join(", ");
+  const more = items.length > limit ? `, and ${items.length - limit} more` : "";
   return `${names}${more}`;
 }
 
