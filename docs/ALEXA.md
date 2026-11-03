@@ -112,3 +112,12 @@ intent should produce a real effect against your actual LifeOs data
 triggers Claude extraction, etc.) — verify against the app itself, not
 just Alexa's spoken response, the same way every other feature in this
 project has been verified.
+
+
+## Voice intents (current)
+
+Each intent below is in both locale models (`backend/alexa/interaction-model.en-IN.json` and `.en-US.json`):
+water/exercise/steps logging, journal dictation, task create/list, today's schedule, medications and routines
+taken or left today, expense, sleep, mood, today's meals, and "ask clara …" for the LifeOs assistant in voice
+mode. Voice mode withholds deletes and edits to existing records. Clara answers in about 6.5 seconds at most;
+if that is exceeded, the reply says a write may still have completed, so check the app.

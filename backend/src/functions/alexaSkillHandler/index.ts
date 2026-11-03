@@ -8,6 +8,7 @@ import {
   getRequestType,
   getIntentName,
   getSlotValue,
+  getSlotValueV2,
 } from "ask-sdk-core";
 import type { Response } from "ask-sdk-model";
 import type { HabitLog, Medication, MedicationLog, RoutineStepLog, RoutineTemplate, Task } from "../../common/types";
@@ -378,6 +379,15 @@ function speakOrReprompt(handlerInput: HandlerInput, msg: string): Response {
   return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
 }
 
+// Custom slot types resolve spoken synonyms ("uber") to a canonical value ("transport").
+function resolvedSlot(handlerInput: HandlerInput, name: string): string | undefined {
+  const slot = getSlotValueV2(handlerInput.requestEnvelope, name) as
+    | { value?: string; resolutions?: { resolutionsPerAuthority?: { values?: { value?: { name?: string } }[] }[] } }
+    | undefined;
+  const resolved = slot?.resolutions?.resolutionsPerAuthority?.[0]?.values?.[0]?.value?.name;
+  return (resolved ?? slot?.value)?.toLowerCase();
+}
+
 const MedicationTakenIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return isIntent(handlerInput, "MedicationTakenIntent");
@@ -448,7 +458,7 @@ const LogExpenseIntentHandler: RequestHandler = {
     if (link) return link;
     const token = getAccessToken(handlerInput) as string;
     const amount = Number(getSlotValue(handlerInput.requestEnvelope, "amount"));
-    const category = getSlotValue(handlerInput.requestEnvelope, "category")?.toLowerCase();
+    const category = resolvedSlot(handlerInput, "category");
     if (!Number.isFinite(amount) || amount <= 0 || !category || !EXPENSE_CATEGORIES.includes(category as never)) {
       return speakOrReprompt(handlerInput, "Sorry, I didn't catch the amount or the category. Try: ask Clara to add 250 for groceries.");
     }

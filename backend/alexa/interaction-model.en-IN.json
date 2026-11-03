@@ -61,6 +61,118 @@
               }
             }
           ]
+        },
+        {
+          "name": "ExpenseCategory",
+          "values": [
+            {
+              "name": {
+                "value": "food",
+                "synonyms": [
+                  "eating out",
+                  "restaurant",
+                  "lunch",
+                  "dinner",
+                  "snacks"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "groceries",
+                "synonyms": [
+                  "grocery",
+                  "grocer",
+                  "vegetables",
+                  "kirana"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "transport",
+                "synonyms": [
+                  "uber",
+                  "ola",
+                  "cab",
+                  "auto",
+                  "rickshaw",
+                  "petrol",
+                  "fuel",
+                  "bus",
+                  "metro",
+                  "train",
+                  "taxi"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "shopping",
+                "synonyms": [
+                  "clothes",
+                  "clothing",
+                  "amazon",
+                  "flipkart"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "bills",
+                "synonyms": [
+                  "bill",
+                  "electricity",
+                  "internet",
+                  "phone bill",
+                  "wifi",
+                  "water bill"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "entertainment",
+                "synonyms": [
+                  "movie",
+                  "movies",
+                  "netflix",
+                  "outing"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "health",
+                "synonyms": [
+                  "medicine",
+                  "medicines",
+                  "doctor",
+                  "medical",
+                  "pharmacy",
+                  "hospital"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "rent",
+                "synonyms": [
+                  "house rent",
+                  "rent"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "other",
+                "synonyms": [
+                  "misc",
+                  "miscellaneous"
+                ]
+              }
+            }
+          ]
         }
       ],
       "intents": [
@@ -175,6 +287,133 @@
         {
           "name": "AMAZON.FallbackIntent",
           "samples": []
+        },
+        {
+          "name": "MedicationTakenIntent",
+          "slots": [
+            {
+              "name": "medicationName",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i took {medicationName}",
+            "i have taken {medicationName}",
+            "mark {medicationName} as taken",
+            "log my {medicationName}"
+          ]
+        },
+        {
+          "name": "RoutineDoneIntent",
+          "slots": [
+            {
+              "name": "routineName",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "mark {routineName} done",
+            "i finished {routineName}",
+            "i did {routineName}",
+            "complete {routineName}"
+          ]
+        },
+        {
+          "name": "LogExpenseIntent",
+          "slots": [
+            {
+              "name": "amount",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "category",
+              "type": "ExpenseCategory"
+            }
+          ],
+          "samples": [
+            "add {amount} for {category}",
+            "add {amount} rupees for {category}",
+            "i spent {amount} on {category}",
+            "spent {amount} rupees on {category}",
+            "log expense {amount} for {category}"
+          ]
+        },
+        {
+          "name": "LogSleepIntent",
+          "slots": [
+            {
+              "name": "wakeTime",
+              "type": "AMAZON.TIME"
+            },
+            {
+              "name": "bedTime",
+              "type": "AMAZON.TIME"
+            }
+          ],
+          "samples": [
+            "i woke up at {wakeTime}",
+            "i got up at {wakeTime}",
+            "i went to bed at {bedTime}",
+            "i slept at {bedTime}"
+          ]
+        },
+        {
+          "name": "LogMoodIntent",
+          "slots": [
+            {
+              "name": "rating",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "rate my mood {rating}",
+            "my mood is {rating}",
+            "log my mood as {rating}",
+            "log mood {rating}"
+          ]
+        },
+        {
+          "name": "MealsTodayIntent",
+          "slots": [],
+          "samples": [
+            "what are my meals today",
+            "what's for lunch today",
+            "what did i plan to eat today",
+            "what's on my meal plan today"
+          ]
+        },
+        {
+          "name": "MedicationsLeftIntent",
+          "slots": [],
+          "samples": [
+            "what medications do i have left today",
+            "what medicines are left today",
+            "do i have any medications left"
+          ]
+        },
+        {
+          "name": "RoutinesLeftIntent",
+          "slots": [],
+          "samples": [
+            "what routines are left today",
+            "what routines do i have left",
+            "which routines are left"
+          ]
+        },
+        {
+          "name": "AskLifeOsIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ask clara {query}",
+            "ask clara to {query}",
+            "hey clara {query}",
+            "i want to ask clara {query}"
+          ]
         }
       ]
     }
