@@ -614,7 +614,7 @@ export async function askAssistant(token: string, text: string, tz: number | und
     const res = await fetch(ASSISTANT_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ text, mode: "voice", timezoneOffsetMinutes: tz }),
+      body: JSON.stringify({ message: text, mode: "voice", timezoneOffsetMinutes: tz }),
       signal: controller.signal,
     });
     if (!res.ok || !res.body) throw new Error(`assistant responded ${res.status}`);
@@ -716,7 +716,18 @@ const SyncRemindersIntentHandler: RequestHandler = {
       ]);
       const items = reminderItems({ tasks, medications, medicationLogs, routines, routineLogs }, todayStr, nowLocal);
       if (items.length === 0) return handlerInput.responseBuilder.speak("There are no more reminders to set for today.").getResponse();
-      const listed = await alexaApi<{ alerts?: ExistingAlert[] }>(apiEndpoint, apiToken, "GET", "/v1/alerts/reminders");
+      let listed: { alerts?: ExistingAlert[] };
+      try {
+        listed = await alexaApi<{ alerts?: ExistingAlert[] }>(apiEndpoint, apiToken, "GET", "/v1/alerts/reminders");
+      } catch (err) {
+        if (err instanceof Error && err.message.includes(" 401")) {
+          return handlerInput.responseBuilder
+            .speak("To set reminders, allow LifeOs reminders in the Alexa app, then ask me again.")
+            .withAskForPermissionsConsentCard([REMINDER_PERMISSION])
+            .getResponse();
+        }
+        throw err;
+      }
       const existing = listed.alerts ?? [];
       const requestTime = new Date().toISOString().slice(0, 19);
       let created = 0;

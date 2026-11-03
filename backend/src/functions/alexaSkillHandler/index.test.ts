@@ -62,7 +62,18 @@ describe("askAssistant", () => {
       )) as typeof fetch;
     try {
       const { askAssistant } = await import("./index");
+      let sent = "";
+      globalThis.fetch = (async (_url: string, init: RequestInit) => {
+        sent = String(init.body);
+        return new Response(
+          streamOf([
+            '{"type":"text","delta":"You have "}\n{"type":"text","de',
+            'lta":"2 tasks."}\n{"type":"done","conversationId":"c"}\n',
+          ]),
+        );
+      }) as typeof fetch;
       const result = await askAssistant("tok", "what are my tasks", -330);
+      expect(JSON.parse(sent).message).toBe("what are my tasks");
       expect(result).toEqual({ reply: "You have 2 tasks.", timedOut: false });
     } finally {
       globalThis.fetch = original;
