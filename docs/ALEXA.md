@@ -121,3 +121,12 @@ water/exercise/steps logging, journal dictation, task create/list, today's sched
 taken or left today, expense, sleep, mood, today's meals, and "ask clara …" for the LifeOs assistant in voice
 mode. Voice mode withholds deletes and edits to existing records. Clara answers in about 6.5 seconds at most;
 if that is exceeded, the reply says a write may still have completed, so check the app.
+
+## Native reminders and journal append (current)
+
+- "sync my reminders" creates Alexa reminders for today's future tasks with a time, medications still to take,
+  and open routines with a time. Repeated syncs skip reminders already set. The first use asks for the Alexa
+  Reminders permission; enable it under the skill's Permissions in the Developer Console first
+  (`alexa::alerts:reminders:skill:readwrite`). Support for en-IN is not confirmed in Amazon's docs, so this
+  needs a device test.
+- "tell clara …" adds to today's journal entry if one exists, so long dictation can be spoken in several parts.

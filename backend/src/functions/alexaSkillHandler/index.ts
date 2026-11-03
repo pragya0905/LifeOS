@@ -25,6 +25,7 @@ import {
   sleepData,
 } from "./directIntents";
 import { EXPENSE_CATEGORIES } from "../../common/expenseCategories";
+import { REMINDER_PERMISSION, alreadySet, reminderItems, reminderRequest, type ExistingAlert } from "./reminders";
 import {
   escapeTitle,
   listTitles,
@@ -60,17 +61,21 @@ function getAccessToken(handlerInput: HandlerInput): string | undefined {
 
 // Without the device's zone "today" is UTC, which is the wrong calendar day for an India
 // (or Australia) user for several hours every night. Falls back to UTC if the zone can't be read.
-async function deviceTimezoneOffset(handlerInput: HandlerInput): Promise<number | undefined> {
+async function deviceTimeZone(handlerInput: HandlerInput): Promise<string | undefined> {
   const deviceId = handlerInput.requestEnvelope.context.System.device?.deviceId;
   const ups = handlerInput.serviceClientFactory?.getUpsServiceClient();
   if (!deviceId || !ups) return undefined;
   try {
-    const zone = await ups.getSystemTimeZone(deviceId);
-    return offsetMinutesForZone(zone, new Date());
+    return await ups.getSystemTimeZone(deviceId);
   } catch (err) {
     console.warn("Could not read device timezone, using UTC:", err);
     return undefined;
   }
+}
+
+async function deviceTimezoneOffset(handlerInput: HandlerInput): Promise<number | undefined> {
+  const zone = await deviceTimeZone(handlerInput);
+  return zone ? offsetMinutesForZone(zone, new Date()) : undefined;
 }
 
 async function callApi<T>(token: string, path: string, method: string, body?: unknown): Promise<T> {
@@ -195,39 +200,35 @@ const LogHabitIntentHandler: RequestHandler = {
 
 const DictateJournalIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
-    return (
-      getRequestType(handlerInput.requestEnvelope) === "IntentRequest" &&
-      getIntentName(handlerInput.requestEnvelope) === "DictateJournalIntent"
-    );
+    return isIntent(handlerInput, "DictateJournalIntent");
   },
   async handle(handlerInput): Promise<Response> {
-    const token = getAccessToken(handlerInput);
-    if (!token) {
-      return handlerInput.responseBuilder.speak(LINK_ACCOUNT_MESSAGE).withLinkAccountCard().getResponse();
-    }
-
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
     const text = getSlotValue(handlerInput.requestEnvelope, "entryText")?.trim();
-    if (!text) {
-      const msg = "Sorry, I didn't catch what to write. Try saying, tell LifeOs I went for a run.";
-      return handlerInput.responseBuilder.speak(msg).reprompt(msg).getResponse();
-    }
-
+    if (!text) return speakOrReprompt(handlerInput, "Sorry, I didn't catch what to write. Try saying, tell Clara I went for a run.");
     try {
       const tz = await deviceTimezoneOffset(handlerInput);
-      // Same POST /journal call the app's own voice input makes — same
-      // conditional-put-per-day and Claude extraction pipeline downstream.
-      await callApi(token, "/journal", "POST", { date: today(tz), text, voiceInput: true });
-      return handlerInput.responseBuilder
-        .speak("Got it, I've added that to your journal.")
-        .getResponse();
+      const todayStr = today(tz);
+      // Several spoken parts for the same day are added to one entry: the journal allows a single
+      // entry per day, so later parts are appended to the existing text rather than rejected.
+      const { entries } = await callApi<{ entries: { date: string; text: string }[] }>(
+        token,
+        `/journal?from=${todayStr}&to=${todayStr}`,
+        "GET",
+      );
+      const existing = entries.find((e) => e.date === todayStr);
+      if (existing) {
+        const combined = `${existing.text.trim()}\n${text}`;
+        await callApi(token, `/journal/${todayStr}`, "PATCH", { text: combined, voiceInput: true });
+        return handlerInput.responseBuilder.speak("Added to today's journal.").getResponse();
+      }
+      await callApi(token, "/journal", "POST", { date: todayStr, text, voiceInput: true });
+      return handlerInput.responseBuilder.speak("Got it, I've added that to your journal.").getResponse();
     } catch (err) {
       console.error("DictateJournalIntent failed:", err);
-      const status = err instanceof Error && err.message.includes("409") ? "conflict" : "error";
-      const msg =
-        status === "conflict"
-          ? "You already have a journal entry for today — open the app if you'd like to edit it."
-          : "Sorry, I couldn't save that entry right now. Please try again later.";
-      return handlerInput.responseBuilder.speak(msg).getResponse();
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't save that entry right now. Please try again later.").getResponse();
     }
   },
 };
@@ -672,6 +673,67 @@ const AskLifeOsIntentHandler: RequestHandler = {
   },
 };
 
+async function alexaApi<T>(endpoint: string, token: string, method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${endpoint}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status}`);
+  return (await res.json()) as T;
+}
+
+const SyncRemindersIntentHandler: RequestHandler = {
+  canHandle(handlerInput) {
+    return isIntent(handlerInput, "SyncRemindersIntent");
+  },
+  async handle(handlerInput): Promise<Response> {
+    const link = needsLink(handlerInput);
+    if (link) return link;
+    const token = getAccessToken(handlerInput) as string;
+    const system = handlerInput.requestEnvelope.context.System;
+    const apiToken = system.apiAccessToken;
+    const apiEndpoint = system.apiEndpoint;
+    if (!apiToken || !apiEndpoint) {
+      return handlerInput.responseBuilder
+        .speak("To set reminders, allow LifeOs reminders when Alexa asks.")
+        .withAskForPermissionsConsentCard([REMINDER_PERMISSION])
+        .getResponse();
+    }
+    const zone = await deviceTimeZone(handlerInput);
+    if (!zone) return handlerInput.responseBuilder.speak("I couldn't read your time zone, so I can't set reminders.").getResponse();
+    try {
+      const offset = offsetMinutesForZone(zone, new Date());
+      const todayStr = today(offset);
+      const nowLocal = new Date(Date.now() - offset * 60000).toISOString().slice(0, 16);
+      const [{ tasks }, { medications }, { logs: medicationLogs }, { routines }, { logs: routineLogs }] = await Promise.all([
+        callApi<{ tasks: Task[] }>(token, "/tasks", "GET"),
+        callApi<{ medications: Medication[] }>(token, "/medications", "GET"),
+        callApi<{ logs: MedicationLog[] }>(token, `/medication-logs/${todayStr}`, "GET"),
+        callApi<{ routines: RoutineTemplate[] }>(token, "/routines", "GET"),
+        callApi<{ logs: RoutineStepLog[] }>(token, `/routine-logs/${todayStr}`, "GET"),
+      ]);
+      const items = reminderItems({ tasks, medications, medicationLogs, routines, routineLogs }, todayStr, nowLocal);
+      if (items.length === 0) return handlerInput.responseBuilder.speak("There are no more reminders to set for today.").getResponse();
+      const listed = await alexaApi<{ alerts?: ExistingAlert[] }>(apiEndpoint, apiToken, "GET", "/v1/alerts/reminders");
+      const existing = listed.alerts ?? [];
+      const requestTime = new Date().toISOString().slice(0, 19);
+      let created = 0;
+      for (const item of items) {
+        if (alreadySet(item, existing)) continue;
+        await alexaApi(apiEndpoint, apiToken, "POST", "/v1/alerts/reminders", reminderRequest(item, zone, handlerInput.requestEnvelope.request.locale ?? "en-IN", requestTime));
+        created += 1;
+      }
+      const speech = created === 0 ? "Your reminders for today are already set." : `Set ${created} reminder${created === 1 ? "" : "s"} for today.`;
+      return handlerInput.responseBuilder.speak(speech).getResponse();
+    } catch (err) {
+      console.error("SyncRemindersIntent failed:", err);
+      return handlerInput.responseBuilder.speak("Sorry, I couldn't set your reminders right now.").getResponse();
+    }
+  },
+};
+
 const HelpIntentHandler: RequestHandler = {
   canHandle(handlerInput) {
     return (
@@ -753,6 +815,7 @@ export const handler = SkillBuilders.custom()
     MedicationsLeftIntentHandler,
     RoutinesLeftIntentHandler,
     AskLifeOsIntentHandler,
+    SyncRemindersIntentHandler,
     FallbackIntentHandler,
     CancelAndStopIntentHandler,
     SessionEndedRequestHandler,

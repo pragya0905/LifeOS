@@ -414,6 +414,16 @@
             "hey clara {query}",
             "i want to ask clara {query}"
           ]
+        },
+        {
+          "name": "SyncRemindersIntent",
+          "slots": [],
+          "samples": [
+            "sync my reminders",
+            "set my reminders for today",
+            "set reminders for my day",
+            "remind me about my day"
+          ]
         }
       ]
     }
