@@ -58,7 +58,7 @@ export default function Ask() {
   }, [pick, reduced]);
 
   return (
-    <section className="w ask">
+    <section className="w ask" id="assistant">
       <div>
         <h2>Ask it about your own records</h2>
         <p className="body">The assistant looks things up before it answers, through the same API the app uses. Pick a question to see which tool it reaches for.</p>

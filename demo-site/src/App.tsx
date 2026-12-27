@@ -1,27 +1,26 @@
 import { useEffect } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Ask from "./Ask";
+import Bar from "./Bar";
 import Day from "./Day";
 import Entry from "./Entry";
+import { FACTS } from "./facts";
 import Links from "./Links";
 import Problems from "./Problems";
 
-const FACTS: [string, string][] = [
-  ["Lambda functions", "78"],
-  ["API routes", "70"],
-  ["Screens and pages", "21"],
-  ["DynamoDB tables", "19"],
-  ["Scheduled jobs", "6"],
-  ["Tools the assistant can call", "40"],
-  ["Automated tests", "450"],
-];
-
 export default function App() {
   // Text can change height once the font arrives, which moves every scroll position below it.
-  useEffect(() => void document.fonts.ready.then(() => ScrollTrigger.refresh()), []);
+  // A link such as /#architecture can only land correctly after that has settled.
+  useEffect(() => {
+    void document.fonts.ready.then(() => {
+      ScrollTrigger.refresh();
+      if (location.hash.length > 1 && scrollY < 200) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    });
+  }, []);
 
   return (
-    <main>
+    <main id="timeline">
+      <Bar />
       <Day />
       <Entry />
       <section className="dark">
@@ -51,7 +50,7 @@ export default function App() {
       </section>
       <Ask />
       <Problems />
-      <section className="w built">
+      <section className="w built" id="architecture">
         <div>
           <h2>How it’s built</h2>
           <p className="body">The front end is React and TypeScript, installable on a phone and readable offline. The backend is TypeScript on AWS Lambda with DynamoDB and Cognito, all described in one SAM template.</p>
@@ -61,7 +60,7 @@ export default function App() {
         </div>
         <table>
           <tbody>
-            {FACTS.map(([name, value]) => (
+            {Object.values(FACTS).map(([name, value]) => (
               <tr key={name}>
                 <th scope="row">{name}</th>
                 <td>{value}</td>

@@ -4,13 +4,15 @@ import { Draggable } from "gsap/Draggable";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import { assignLanes, DAY_MINUTES, formatDuration } from "../../frontend/src/lib/timeline";
-import Links from "./Links";
+import { PROOF } from "./facts";
 import { clashesAt, DAY, FREE, hm, LAST_START, listNames, NOW, suggestedStart, TASK, timesOf } from "./schedule";
 import { REDUCED, useMedia, usePageWidth } from "./useMedia";
 
 gsap.registerPlugin(useGSAP, Draggable, ScrollTrigger);
 
 const SNAP = 15;
+// Height of the bar above the pinned day; matches --bar-h in styles.css.
+const BAR = 60;
 // A gap that has already begun is counted from now, not from when it started.
 const shownGaps = FREE.map((g) => (g.startMin < NOW && g.endMin > NOW ? { ...g, startMin: NOW } : g));
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -66,7 +68,7 @@ export default function Day() {
         gsap.to(strip.current, {
           x: -distance,
           ease: "none",
-          scrollTrigger: { trigger: section.current, start: "top top", end: `+=${Math.round(distance * 1.1)}`, pin: true, scrub: 0.6, refreshPriority: 1 },
+          scrollTrigger: { trigger: section.current, start: `top ${BAR}`, end: `+=${Math.round(distance * 1.1)}`, pin: true, scrub: 0.6, refreshPriority: 1 },
         });
       } else {
         track.current!.scrollLeft = offset;
@@ -121,13 +123,16 @@ export default function Day() {
 
   return (
     <section className="day" ref={section}>
-      <nav className="w" aria-label="Pragya’s links">
-        <span>LifeOS</span>
-        <Links />
-      </nav>
       <header className="w hd">
         <h1>Your whole day on one line</h1>
         <p>LifeOS keeps tasks, meals, medicine, sleep and money in one place, and fills most of it in from a journal entry. I designed and built it, and it runs on AWS.</p>
+        <ul className="proof">
+          {PROOF.map(([n, what]) => (
+            <li key={what}>
+              <b>{n}</b> {what}
+            </li>
+          ))}
+        </ul>
       </header>
       <div className={pinned ? "track big" : "track scrolls"} ref={track} {...(pinned ? {} : { tabIndex: 0, role: "region", "aria-label": "Sample day, scrolls sideways" })}>
         <div className="strip" ref={strip} style={{ width, height: 66 + (lanes + 1) * row + 12, marginLeft: pinned ? -offset : 0 }}>

@@ -130,7 +130,7 @@ export default function Entry() {
   parts.push(text.slice(cursor));
 
   return (
-    <section className="w entry">
+    <section className="w entry" id="journal">
       <div className="intro">
         <h2>Follow one journal entry into the database</h2>
         <p>Most of the records in LifeOS are never typed into a form. This is what happens between pressing save and seeing them. Write your own entry to try it.</p>

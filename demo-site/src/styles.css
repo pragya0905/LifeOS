@@ -17,6 +17,7 @@
   --bar: #a9afbd;
   --ai: #ff6f5e;
   --mark: #ffe1dc;
+  --bar-h: 60px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -52,13 +53,24 @@ button.main { background: var(--ink); border-color: var(--ink); color: var(--bg)
 .btns { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* The day */
-.day { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
-.day nav { display: flex; justify-content: space-between; align-items: center; gap: 4px 20px; padding-block: 12px; font-weight: 500; }
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px; height: var(--bar-h); padding-inline: max(40px, calc((100vw - 1320px) / 2)); background: var(--bg); font-weight: 500; }
+.who { display: contents; }
+.who p { white-space: nowrap; }
+.who p span, .jump a { color: var(--mute); }
+.who nav { order: 2; }
+.jump { margin-inline: auto; }
+.jump ul { display: flex; gap: 0 22px; padding: 0; list-style: none; }
+.jump a { display: block; padding-block: 9px; text-decoration: none; }
+.jump a:hover { color: var(--ink); text-decoration: underline; }
+.entry, .ask, .built { scroll-margin-top: calc(var(--bar-h) - 40px); }
+.day { min-height: calc(100vh - var(--bar-h)); display: flex; flex-direction: column; background: var(--bg); }
 .links { display: flex; flex-wrap: wrap; gap: 0 26px; padding: 0; list-style: none; }
 .links a { display: block; padding-block: 9px; }
 .hd { margin-block: auto; padding-block: 12px 32px; }
 h1 { font-size: clamp(44px, 8.2vw, 121px); line-height: 0.98; font-weight: 500; letter-spacing: -0.055em; }
 .hd p { max-width: 68ch; margin-top: 18px; font-size: 20px; line-height: 1.45; color: var(--mute); }
+.proof { display: flex; flex-wrap: wrap; gap: 4px 30px; margin-top: 18px; padding: 0; list-style: none; color: var(--mute); font-variant-numeric: tabular-nums; }
+.proof b { font-weight: 600; color: var(--ink); }
 .track { position: relative; border-block: 1px solid var(--line); overflow: clip; }
 .track.scrolls { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .strip { position: relative; font-variant-numeric: tabular-nums; }
@@ -196,9 +208,25 @@ footer small { grid-column: 1 / -1; margin-top: 40px; font-size: 16px; color: va
 .plain { padding-block: 60px; }
 .plain p { margin-top: 20px; max-width: 60ch; }
 
+@media (max-width: 1240px) {
+  .bar { gap: 20px; font-size: 16px; }
+  .bar .links, .jump ul { gap: 0 16px; }
+}
+/* Short laptop screens: the whole pinned day, controls included, has to fit. */
+@media (min-width: 1000px) and (max-height: 840px) {
+  .hd { padding-block: 0 18px; }
+  h1 { font-size: min(8.2vw, 88px); }
+  .hd p, .proof { margin-top: 12px; }
+}
 @media (max-width: 999px) {
+  /* The name and links scroll away; only the section links stay. */
+  .bar { display: contents; }
+  .who { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 20px; padding: 10px 40px 0; font-weight: 500; }
+  .jump { position: sticky; top: 0; z-index: 10; margin: 0; padding-inline: 40px; background: var(--bg); font-size: 16px; font-weight: 500; }
+  .entry, .ask, .built { scroll-margin-top: 0; }
   .day { min-height: 0; }
-  .hd { padding-block: 24px 40px; }
+  .hd { padding-block: 20px 32px; }
+  .proof { gap: 4px 22px; font-size: 17px; }
   .ctl { grid-template-columns: 1fr; }
   .hint { padding-left: 0; margin-top: 8px; }
   .intro, .ask, .built, footer { grid-template-columns: 1fr; }
@@ -211,7 +239,10 @@ footer small { grid-column: 1 / -1; margin-top: 40px; font-size: 16px; color: va
 }
 @media (max-width: 760px) {
   .w { padding-inline: 20px; }
-  .day .links { gap: 0 15px; font-size: 16px; }
+  .who, .jump { padding-inline: 20px; }
+  .who .links { gap: 0 15px; font-size: 16px; }
+  .jump ul { justify-content: space-between; gap: 0 10px; }
+  .proof { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 14px; margin-top: 14px; font-size: 16px; white-space: nowrap; }
   footer { padding-block: 56px 32px; }
   .hd p { font-size: 18px; }
   .btns { gap: 8px; }
@@ -240,6 +271,12 @@ footer small { grid-column: 1 / -1; margin-top: 40px; font-size: 16px; color: va
   .pair, .sliders { grid-template-columns: 1fr; gap: 16px; }
   .pair p { min-height: 7.6em; }
 }
+@media (max-width: 359px) {
+  .who .links, .jump { font-size: 14.5px; }
+  .who .links { gap: 0 10px; }
+  .jump ul { gap: 0 8px; }
+  .proof { grid-template-columns: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tr { transition: none; }
 }
@@ -249,7 +286,9 @@ footer small { grid-column: 1 / -1; margin-top: 40px; font-size: 16px; color: va
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { margin: 12mm; }
   body { font-size: 14px; }
-  .w { padding-inline: 0; }
+  .w, .bar, .who { padding-inline: 0; }
+  .bar { position: static; }
+  .jump { display: none; }
   h1 { font-size: 54px; }
   h2 { font-size: 34px; }
   h2, dt { break-after: avoid; }
