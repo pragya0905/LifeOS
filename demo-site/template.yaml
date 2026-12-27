@@ -7,6 +7,18 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, prod]
+  # The public address. Only one stack can hold it at a time, so pass
+  # DomainName="" when deploying a second environment.
+  DomainName:
+    Type: String
+    Default: lifeos.pragyakumari.com
+  # Must be in us-east-1 (a CloudFront requirement), so it's created outside this stack.
+  CertificateArn:
+    Type: String
+    Default: arn:aws:acm:us-east-1:593110023904:certificate/b1435550-b30f-48e8-82c9-4d3afc50fa7f
+
+Conditions:
+  HasCustomDomain: !Not [!Equals [!Ref DomainName, ""]]
 
 Resources:
   DemoSiteBucket:
@@ -55,6 +67,13 @@ Resources:
         DefaultRootObject: index.html
         HttpVersion: http2
         PriceClass: PriceClass_100
+        Aliases: !If [HasCustomDomain, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasCustomDomain
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
         Origins:
           - Id: DemoSiteBucketOrigin
             DomainName: !GetAtt DemoSiteBucket.RegionalDomainName
