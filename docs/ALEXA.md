@@ -28,20 +28,30 @@ launch-word names when they are not a person's own name, so if the build refuses
 The full JSON for each locale is in `backend/alexa/interaction-model.en-IN.json` and
 `backend/alexa/interaction-model.en-US.json`.
 
-Under **Build → Interaction Model → JSON Editor**, define the 5 custom
-intents from `backend/src/functions/alexaSkillHandler/index.ts`, each with
-a handful of sample utterances and the slots below. Exact utterance
-phrasing is yours to tune once you're testing with real speech, but the
-slot names and types must match what the handler reads via
-`Alexa.getSlotValue(...)`.
+Under **Build → Interaction Model → JSON Editor**, paste the JSON for each
+locale. It defines the 15 custom intents handled in
+`backend/src/functions/alexaSkillHandler/index.ts`, with sample utterances
+and the slots below. Exact utterance phrasing is yours to tune once you're
+testing with real speech, but the slot names and types must match what the
+handler reads via `Alexa.getSlotValue(...)`.
 
 | Intent | Slots | Slot types |
 |---|---|---|
-| `LogHabitIntent` | `habitType`, `amount` | `habitType`: custom type with values `water`, `exercise`, `steps`. `amount`: `AMAZON.NUMBER` |
+| `LogHabitIntent` | `habitType`, `amount`, `unit` | `habitType`: custom type with values `water`, `exercise`, `steps`. `amount`: `AMAZON.NUMBER`. `unit`: custom type `VolumeUnit` |
 | `DictateJournalIntent` | `entryText` | `AMAZON.SearchQuery` (catch-all free speech) |
 | `CreateTaskIntent` | `title`, `dueDate`, `dueTime` | `title`: `AMAZON.SearchQuery`. `dueDate`: `AMAZON.DATE`. `dueTime`: `AMAZON.TIME` |
 | `GetScheduleIntent` | `date` | `AMAZON.DATE` |
 | `GetTasksIntent` | — | — |
+| `MedicationTakenIntent` | `medicationName` | `AMAZON.SearchQuery` |
+| `MedicationsLeftIntent` | — | — |
+| `RoutineDoneIntent` | `routineName` | `AMAZON.SearchQuery` |
+| `RoutinesLeftIntent` | — | — |
+| `LogExpenseIntent` | `amount`, `category` | `amount`: `AMAZON.NUMBER`. `category`: custom type `ExpenseCategory` |
+| `LogSleepIntent` | `wakeTime`, `bedTime` | `AMAZON.TIME` |
+| `LogMoodIntent` | `rating` | `AMAZON.NUMBER` |
+| `MealsTodayIntent` | — | — |
+| `AskLifeOsIntent` | `query` | `AMAZON.SearchQuery` |
+| `SyncRemindersIntent` | — | — |
 
 Example sample utterances:
 
@@ -53,7 +63,7 @@ Example sample utterances:
 
 Keep the built-in `AMAZON.HelpIntent`, `AMAZON.CancelIntent`,
 `AMAZON.StopIntent`, and `AMAZON.FallbackIntent` — the console adds these
-by default; the handler already implements the first three.
+by default, and the handler implements all four.
 
 ## 3. Endpoint
 

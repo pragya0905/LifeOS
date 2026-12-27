@@ -40,7 +40,7 @@ rather than left unexplained.
 - **19** DynamoDB tables
 - **21** Frontend routes
 - **6** Scheduled jobs
-- **1** AI model (Haiku 4.5) + Bedrock Titan Embeddings
+- **1** default AI model (Haiku 4.5; Sonnet or Opus selectable for the Assistant) + Bedrock Titan Embeddings
 
 ## Architecture at a glance
 
@@ -200,7 +200,7 @@ read to deliver reminders — see [§8](#notifications).
 ## Backend compute
 
 Defined as a single AWS SAM template. All 78 functions share a
-`Globals` block — Node.js 20.x on arm64, 256MB memory, X-Ray
+`Globals` block — Node.js 22.x on arm64, 256MB memory, X-Ray
 tracing on, 10-second default timeout — and individual functions override
 the timeout upward where they call Claude (30–120s depending on how much
 context the prompt assembles).
@@ -315,7 +315,8 @@ begin with.
 
 ## AI integration
 
-One Claude model for everything — `claude-haiku-4-5` — plus AWS
+`claude-haiku-4-5` for every structured call and as the Assistant's default
+(each user can switch the Assistant to Sonnet or Opus in Settings), plus AWS
 Bedrock Titan Embeddings for journal semantic search. Structured extraction
 (journal, insights, task priority) uses the Anthropic SDK's structured-output
 helper (`zodOutputFormat`) so every response is validated against a Zod
@@ -329,7 +330,8 @@ API key — no new vendor credential to manage.
 ### 1. Journal extraction
 
 The core interaction: free-text journal entry in, structured writes to
-eight other tables out. The extraction schema covers water, exercise,
+five other tables out (HabitLogs, LogEntries, MedicationLogs, RoutineLogs,
+Expenses). The extraction schema covers water, exercise,
 steps, distance, food + meal type, sleep times, weight, mood (1–5),
 medications taken (matched against the user's actual active medication
 names — never invented), routine steps completed, cycle events, calls, and

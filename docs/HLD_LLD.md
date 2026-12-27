@@ -57,7 +57,7 @@ extension work to be scoped against an accurate baseline.
 
 | Module | Core requirement |
 | --- | --- |
-| Journal | One entry per calendar day; free text plus optional voice input; AI extraction into 8 downstream trackers without overwriting manually-entered values. |
+| Journal | One entry per calendar day; free text plus optional voice input; AI extraction into 5 downstream tables without overwriting manually-entered values. |
 | Tasks | CRUD with due date/time, effort estimate, and priority; AI priority suggestion with a deterministic deadline-forces-High guardrail, plus a second, independent re-check on the 15-minute scheduler that can force High later as a deadline nears even after creation; push reminders. |
 | Calendar | Month-grid view of tasks by due date, colour-coded by priority; Indian public holidays/festivals marked; "add task for this day" shortcut into Tasks. |
 | Habits | Daily water/exercise/steps tracking, manual or AI-journal-sourced, with per-metric daily goals and streaks. |
@@ -182,7 +182,7 @@ second copy of the business logic.
 | Build/dev | Vite 8.1 | Native ESM dev server, fast HMR, first-class code-splitting output |
 | PWA | vite-plugin-pwa 1.3 (injectManifest) | Custom service worker needed for Web Push subscription handling beyond generic asset caching |
 | Auth client | aws-amplify 6.18 | First-party Cognito client — sign-up/confirm/sign-in/token-refresh without hand-rolling the OAuth/SRP flow |
-| Compute | AWS Lambda (Node.js 20.x, arm64) | Zero idle cost at 3-user scale; arm64 (Graviton) for better price/performance than x86 |
+| Compute | AWS Lambda (Node.js 22.x, arm64) | Zero idle cost at 3-user scale; arm64 (Graviton) for better price/performance than x86 |
 | API layer | API Gateway HTTP API | Cheaper and lower-latency than REST API Gateway for a JWT-authorizer-only use case with no need for REST API's extra features |
 | Database | DynamoDB, on-demand billing | Every access pattern in the system is a single-item or single-partition-range lookup by `userId` — no relational joins are ever needed, so a key-value store avoids RDS's fixed idle cost |
 | Identity | Amazon Cognito | Managed user pool with JWT issuance, avoids building password storage/reset/verification |
@@ -265,7 +265,7 @@ the response.
 | auth.ts | Resolves `userId` from the verified JWT — the single choke point for the ownership guarantee | All 78 handlers |
 | dynamo.ts | Shared DynamoDB DocumentClient instance | All handlers that touch DynamoDB |
 | http.ts | `jsonResponse` / `errorResponse` helpers — consistent response shape and status codes | All 78 handlers |
-| journal.ts | Journal extraction orchestration: fetches active medications/routines/height, calls Claude, fans results into 8 tables, clears stale AI-sourced rows on re-edit | createJournalEntry, updateJournalEntry |
+| journal.ts | Journal extraction orchestration: fetches active medications/routines/height, calls Claude, fans results into 5 tables, clears stale AI-sourced rows on re-edit | createJournalEntry, updateJournalEntry |
 | claude.ts | Anthropic client (cached across warm invocations), the structured-output schemas + prompts (journal, insights, task priority, meal plan, timeline suggest, daily reflection), `suggestTaskPriority`'s deterministic guardrail | Journal, Insights, Task, Meal Plan, Timeline AI handlers |
 | insights.ts | 8 parallel table queries aggregated into the context Claude summarizes | getInsights, weeklyInsightsScheduler |
 | timelineFields.ts | Shared validators for the Timeline page's optional fields — `endTime`, `stepMinutes`, `reminderLeadMinutes`, `timezoneOffsetMinutes`, `blockType` — one definition reused everywhere a field appears on more than one entity (routines, tasks, medications) | createRoutineTemplate, updateRoutineTemplate, createTask, updateTask, createMedication, updateMedication |
@@ -484,7 +484,7 @@ HTTP 401
 Internally: loads the last ~20 exchanges of history (40 turns,
 `HISTORY_TURN_LIMIT`) plus every `UserMemoryTable` row plus a compact
 Wishes/Goals summary into the system prompt, then runs a manual tool-use
-loop (max 8 iterations, `MAX_TOOL_ITERATIONS`) against `claude-haiku-4-5` using
+loop (max 8 iterations, `MAX_TOOL_ITERATIONS`) against the user's chosen model (`claude-haiku-4-5` by default) using
 `client.messages.stream(...)` instead of `.create(...)` — each text delta
 forwards to the client immediately via `.on("text", ...)`, while
 `stream.finalMessage()` still yields the complete structured message for
