@@ -76,7 +76,7 @@ export default function App() {
           <p>I designed and built LifeOS on my own. Before starting my own company, Aurique Life, I was a software engineer at Amazon.</p>
           <Links />
         </div>
-        <small>All the data shown on this page is made up.</small>
+        <small>Shown with sample user data.</small>
       </footer>
     </main>
   );
